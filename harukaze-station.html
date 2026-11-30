@@ -1,0 +1,1837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>春風駅 / Harukaze Station — low-poly diorama</title>
+<style>
+  :root{
+    --glass-bg: rgba(255,255,255,.44);
+    --glass-brd: rgba(255,255,255,.62);
+    --glass-shadow: 0 12px 34px rgba(38,52,74,.20), 0 2px 6px rgba(38,52,74,.10);
+    --ink: #22303f;
+    --ink-soft: #56687c;
+    --accent: #e8547f;
+    --chip: rgba(255,255,255,.55);
+    --ui-radius: 16px;
+  }
+  body.night{
+    --glass-bg: rgba(18,24,44,.46);
+    --glass-brd: rgba(150,180,255,.22);
+    --glass-shadow: 0 12px 34px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.3);
+    --ink: #eaf1ff;
+    --ink-soft: #9fb2d4;
+    --accent: #ff8fb2;
+    --chip: rgba(120,150,220,.20);
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; overflow:hidden; background:#cfe9fb; }
+  body{
+    font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+                 "Hiragino Sans", "Yu Gothic", Meiryo, "Noto Sans JP", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background .8s ease;
+  }
+  body.night{ background:#070b1c; }
+  #scene{ display:block; width:100vw; height:100vh; touch-action:none; }
+
+  #hud{ position:fixed; inset:0; pointer-events:none; z-index:5; }
+
+  .card{
+    position:absolute;
+    background:var(--glass-bg);
+    border:1px solid var(--glass-brd);
+    box-shadow:var(--glass-shadow);
+    border-radius:var(--ui-radius);
+    -webkit-backdrop-filter: blur(16px) saturate(1.5);
+    backdrop-filter: blur(16px) saturate(1.5);
+    color:var(--ink);
+    transition: background .6s ease, border-color .6s ease, color .6s ease;
+  }
+
+  #title{ left:18px; bottom:18px; padding:12px 16px 11px; max-width:min(60vw, 430px); }
+  #title h1{ margin:0; font-size:20px; line-height:1.15; letter-spacing:.02em; font-weight:650; }
+  #title h1 span{ font-weight:500; font-size:15px; color:var(--ink-soft); letter-spacing:0; }
+  #title p{ margin:6px 0 0; font-size:11.5px; line-height:1.45; color:var(--ink-soft); max-width:38ch; }
+  #title .dot{ color:var(--accent); font-weight:600; }
+
+  #toolbar{
+    right:18px; bottom:18px; padding:9px; display:flex; gap:8px; align-items:center;
+    pointer-events:auto;
+  }
+  .btn{
+    -webkit-appearance:none; appearance:none; border:0; cursor:pointer;
+    font: inherit; font-size:12.5px; font-weight:600; letter-spacing:.01em;
+    color:var(--ink); background:var(--chip);
+    padding:9px 13px; border-radius:11px;
+    display:inline-flex; align-items:center; gap:7px;
+    transition: transform .12s ease, background .3s ease, color .3s ease, box-shadow .3s ease;
+    white-space:nowrap;
+  }
+  .btn:hover{ transform: translateY(-1px); }
+  .btn:active{ transform: translateY(0) scale(.98); }
+  .btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  .btn[aria-pressed="true"]{
+    background: var(--accent); color:#fff; box-shadow: 0 4px 14px rgba(232,84,127,.35);
+  }
+  body.night .btn[aria-pressed="true"]{ box-shadow: 0 4px 16px rgba(255,143,178,.30); color:#20222c; }
+  .btn .gl{ font-size:13px; line-height:1; }
+  .btn.pulse{ animation: pulse .7s ease 2; }
+  @keyframes pulse{ 0%,100%{ background:var(--chip); } 50%{ background:var(--accent); color:#fff; } }
+
+  #loading{
+    position:fixed; inset:0; display:grid; place-items:center; z-index:20;
+    background: linear-gradient(#bfe4fb, #ffeff5);
+    color:#2b3a4d; font-size:12px; letter-spacing:.10em; text-transform:uppercase;
+    transition: opacity .7s ease;
+  }
+  #loading.hide{ opacity:0; pointer-events:none; }
+  #loading .box{ text-align:center; opacity:.8; padding:0 24px; }
+
+  @media (max-width: 640px){
+    #title{ left:12px; bottom:12px; right:12px; max-width:none; padding:10px 13px; }
+    #title h1{ font-size:16px; }
+    #title h1 span{ font-size:12.5px; }
+    #title p{ font-size:10.5px; max-width:none; }
+    #toolbar{
+      right:12px; bottom:auto; top:12px; padding:7px; gap:6px; flex-wrap:wrap;
+      justify-content:flex-end; max-width:calc(100vw - 24px);
+    }
+    .btn{ font-size:11.5px; padding:8px 10px; border-radius:10px; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .btn, .card, #loading{ transition:none !important; animation:none !important; }
+    .btn:hover{ transform:none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="hud">
+  <div class="card" id="title">
+    <h1>春風駅 <span>/ Harukaze Station</span></h1>
+    <p>A two-car local drifts out of the tunnel, the barriers blink down, and the
+      <span class="dot">sakura</span> keeps falling on the Harukaze line.</p>
+  </div>
+  <div class="card" id="toolbar" role="toolbar" aria-label="Diorama controls">
+    <button class="btn" id="btn-day" type="button" aria-pressed="false"><span class="gl">☀</span><span id="day-label">Day</span></button>
+    <button class="btn" id="btn-orbit" type="button" aria-pressed="true"><span class="gl">◎</span>Orbit</button>
+    <button class="btn" id="btn-train" type="button"><span class="gl">⇥</span>Train</button>
+  </div>
+</div>
+
+<div id="loading"><div class="box">Building 春風駅…</div></div>
+
+<script>
+  // Failsafe: if the ES module never starts (CDN unreachable), say so.
+  window.__harukazeReady = false;
+  setTimeout(function () {
+    if (window.__harukazeReady) return;
+    var box = document.querySelector('#loading .box');
+    if (box) box.textContent = 'Could not load three.js — check your connection.';
+  }, 9000);
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ============================================================================
+   0. Layout constants — world units are roughly metres.
+   ========================================================================== */
+
+const BLOCK  = { x0: -26, x1: 26, z0: -11, z1: 11, bottom: -9 };
+const HILL_X = 17.5;                       // hill face / tunnel mouth plane
+const BORE   = { halfWidth: 2.8, height: 5.2 };
+const TRACK  = { sleeperTop: 0.36, gauge: 1.435 };
+const PLAT   = { x0: -13, x1: 5, z0: -7.2, z1: -2.8, top: 1.15 };
+const ROAD   = { x0: 8, x1: 14, cx: 11 };
+const CYCLE  = 32;                         // seconds per train loop
+const PETAL_COUNT = 460;
+const HALF_LEN = 9.5;                      // half length of the two-car set
+
+// Cherry trees (hill-top ones carry their own base height).
+const TREES = [
+  { x: -16.6, z: 4.6 },  { x: -1.6, z: 4.8 },   { x: 6.0, z: 8.8 },
+  { x: 15.4, z: 6.6 },   { x: 15.6, z: 9.0 },   { x: -15.6, z: -3.4 },
+  { x: -17.0, z: -5.6 }, { x: -9.0, z: -9.8 },  { x: 13.6, z: -6.4 },
+  { x: 23.4, z: 4.4, y: 8.7 }, { x: 23.0, z: -5.0, y: 8.7 },
+];
+
+/* ============================================================================
+   1. Seeded randomness — the diorama is byte-identical on every load.
+   ========================================================================== */
+
+/** mulberry32: tiny deterministic PRNG. */
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(20260401);
+const rnd = (a, b) => a + (b - a) * rand();
+const pick = (arr) => arr[(rand() * arr.length) | 0];
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (t) => t * t * (3 - 2 * t);
+
+/* ============================================================================
+   2. Canvas texture factory — every texture in the scene is painted here.
+   ========================================================================== */
+
+/** Offscreen canvas + 2D context. */
+function createCanvas(w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  return { canvas, ctx: canvas.getContext('2d') };
+}
+
+let maxAniso = 4;
+/** Wrap a painted canvas as a three.js texture. */
+function canvasTexture(canvas, { repeat = null } = {}) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) {
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeat[0], repeat[1]);
+  }
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Greyscale speckle field, tinted per material (dirt / earth / rock / ballast). */
+function makeSpeckleTexture(base, tones, dotCount, minSize, maxSize) {
+  const { canvas, ctx } = createCanvas(256, 256);
+  ctx.fillStyle = base; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 200; i++) {
+    ctx.globalAlpha = 0.05 + rand() * 0.10;
+    ctx.fillStyle = pick(tones);
+    const r = 10 + rand() * 42;
+    ctx.beginPath();
+    ctx.ellipse(rand() * 256, rand() * 256, r, r * 0.62, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < dotCount; i++) {
+    const s = minSize + rand() * (maxSize - minSize);
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,.30)' : 'rgba(0,0,0,.24)';
+    ctx.beginPath();
+    ctx.ellipse(rand() * 256, rand() * 256, s, s * (0.6 + rand() * 0.8), rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return canvas;
+}
+
+/** Painted garden grass: mottling, blades, dirt, drifts of fallen petals. */
+function makeGrassTexture() {
+  const W = 1024, H = 512;
+  const { canvas, ctx } = createCanvas(W, H);
+  const WX = (x) => ((x - BLOCK.x0) / (BLOCK.x1 - BLOCK.x0)) * W;
+  const WY = (z) => ((z - BLOCK.z0) / (BLOCK.z1 - BLOCK.z0)) * H;   // v=0 is z0 after flipY
+
+  ctx.fillStyle = '#7ecb53'; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 1100; i++) {
+    ctx.globalAlpha = 0.04 + rand() * 0.12;
+    ctx.fillStyle = pick(['#a5e878', '#68bb44', '#8ed864', '#5aa63a', '#b6ef8c']);
+    const r = 8 + rand() * 52;
+    ctx.beginPath();
+    ctx.ellipse(rand() * W, rand() * H, r, r * (0.45 + rand() * 0.6), rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.lineWidth = 1.15;
+  for (let i = 0; i < 5000; i++) {
+    const x = rand() * W, y = rand() * H, len = 3 + rand() * 9;
+    ctx.strokeStyle = rand() < 0.45 ? 'rgba(255,255,255,.15)' : 'rgba(35,84,28,.16)';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 3.4, y - len); ctx.stroke();
+  }
+
+  // worn dirt where people actually walk
+  for (const [wx, wz, wr] of [[ROAD.x0 - 1.2, 4.4, 4.6], [ROAD.x0 - 1.2, -4.4, 4.2], [-14.4, -5.4, 3.4]]) {
+    for (let i = 0; i < 150; i++) {
+      const a = rand() * Math.PI * 2, rr = Math.pow(rand(), 0.7) * wr * 19;
+      ctx.globalAlpha = 0.10 + rand() * 0.20;
+      ctx.fillStyle = pick(['#c9a76c', '#b9955c', '#d8bd8a', '#9d8a5e']);
+      ctx.beginPath();
+      ctx.ellipse(WX(wx) + Math.cos(a) * rr, WY(wz) + Math.sin(a) * rr, 4 + rand() * 15, 3 + rand() * 11, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // fallen sakura petals beneath the canopy of every tree
+  for (const tree of TREES) {
+    const cx = WX(tree.x), cy = WY(tree.z);
+    for (let i = 0; i < 200; i++) {
+      const a = rand() * Math.PI * 2;
+      const rr = Math.pow(rand(), 0.55) * 4.2 * 19;
+      ctx.globalAlpha = 0.35 + rand() * 0.5;
+      ctx.fillStyle = pick(['#ffc6da', '#ffb2cb', '#ffdbe8', '#ff9fc0']);
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 1.6 + rand() * 2.2, 1.1 + rand() * 1.6, rand() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  return canvas;
+}
+
+/** Asphalt road: noise, edge lines, dashes, crossing apron, stop bars, 止まれ. */
+function makeRoadTexture() {
+  const W = 256, H = 1024;
+  const { canvas, ctx } = createCanvas(W, H);
+  ctx.fillStyle = '#565c63'; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 5200; i++) {
+    ctx.globalAlpha = 0.05 + rand() * 0.12;
+    ctx.fillStyle = rand() < 0.5 ? '#6f767e' : '#454a51';
+    ctx.beginPath(); ctx.arc(rand() * W, rand() * H, 0.6 + rand() * 2.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = '#f2f2ee';
+  ctx.fillRect(W * 0.075, 0, 5, H);
+  ctx.fillRect(W * 0.925 - 5, 0, 5, H);
+  for (let y = 24; y < H * 0.30; y += 74) ctx.fillRect(W / 2 - 3, y, 6, 40);
+  for (let y = H * 0.72; y < H - 30; y += 74) ctx.fillRect(W / 2 - 3, y, 6, 40);
+
+  // level-crossing apron with keep-clear hatching
+  ctx.fillStyle = '#7d848c';
+  ctx.fillRect(0, H * 0.44, W, H * 0.12);
+  ctx.strokeStyle = 'rgba(255,236,120,.85)'; ctx.lineWidth = 7;
+  for (let x = -H; x < H; x += 34) {
+    ctx.beginPath();
+    ctx.moveTo(x, H * 0.44); ctx.lineTo(x + H * 0.12, H * 0.56); ctx.stroke();
+  }
+
+  // stop bars either side of the crossing
+  ctx.fillStyle = '#f6f6f2';
+  ctx.fillRect(W * 0.09, H * 0.300, W * 0.82, 9);
+  ctx.fillRect(W * 0.09, H * 0.680, W * 0.82, 9);
+
+  // 止まれ painted on the southern approach
+  ctx.save();
+  ctx.translate(W * 0.5, H * 0.238);
+  ctx.fillStyle = 'rgba(246,246,242,.95)';
+  ctx.font = '700 46px "Hiragino Sans","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('止まれ', 0, 0);
+  ctx.restore();
+  return canvas;
+}
+
+/** Gable signboard for the station: 春風駅 / HARUKAZE. */
+function makeStationSignTexture() {
+  const { canvas, ctx } = createCanvas(768, 256);
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#f8fcfa'); g.addColorStop(1, '#e4f1ea');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 768, 256);
+  ctx.fillStyle = '#1d6b70'; ctx.fillRect(0, 0, 768, 16); ctx.fillRect(0, 240, 768, 16);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#123a3f';
+  ctx.font = '700 108px "Hiragino Sans","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif';
+  ctx.fillText('春風駅', 384, 106);
+  ctx.fillStyle = '#2c6e73';
+  ctx.font = '600 40px ui-sans-serif, "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('H A R U K A Z E', 384, 190);
+  return canvas;
+}
+
+/** Platform name board: neighbours either side of はるかぜ / HARUKAZE. */
+function makeNameBoardTexture() {
+  const W = 1024, H = 256;
+  const { canvas, ctx } = createCanvas(W, H);
+  ctx.fillStyle = '#fbfdfc'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#1d6b70'; ctx.lineWidth = 10; ctx.strokeRect(8, 8, W - 16, H - 16);
+  ctx.fillStyle = '#2f7d84'; ctx.fillRect(W / 2 - 4, 24, 8, H - 48);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const cell = (cx, jp, en, size) => {
+    ctx.fillStyle = '#17363b';
+    ctx.font = `700 ${size}px "Hiragino Sans","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif`;
+    ctx.fillText(jp, cx, H * 0.40);
+    ctx.fillStyle = '#4b7d84';
+    ctx.font = '600 30px ui-sans-serif, "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText(en, cx, H * 0.78);
+  };
+  cell(W * 0.25, 'あおば', 'AOBA', 58);
+  cell(W * 0.75, 'みなみ', 'MINAMI', 58);
+  ctx.fillStyle = '#e8547f';
+  ctx.font = '700 76px "Hiragino Sans","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif';
+  ctx.fillText('はるかぜ', W / 2, H * 0.38);
+  ctx.fillStyle = '#4b7d84';
+  ctx.font = '600 34px ui-sans-serif, "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText('HARUKAZE', W / 2, H * 0.76);
+  return canvas;
+}
+
+/** Tunnel nameplate above the portal. */
+function makeTunnelPlateTexture() {
+  const { canvas, ctx } = createCanvas(512, 128);
+  ctx.fillStyle = '#eef1f0'; ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#3f4a4e'; ctx.lineWidth = 6; ctx.strokeRect(6, 6, 500, 116);
+  ctx.fillStyle = '#26383c'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 58px "Hiragino Sans","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif';
+  ctx.fillText('春風隧道', 256, 66);
+  return canvas;
+}
+
+/** Platform clock face, stopped at ten past ten. */
+function makeClockTexture() {
+  const S = 256;
+  const { canvas, ctx } = createCanvas(S, S);
+  const c = S / 2;
+  ctx.clearRect(0, 0, S, S);
+  ctx.fillStyle = '#f5f8f9';
+  ctx.beginPath(); ctx.arc(c, c, 120, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 12; ctx.strokeStyle = '#26454c'; ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = i % 3 === 0 ? '#26454c' : '#7d979c';
+    ctx.lineWidth = i % 3 === 0 ? 9 : 5;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * 94, c + Math.sin(a) * 94);
+    ctx.lineTo(c + Math.cos(a) * 106, c + Math.sin(a) * 106);
+    ctx.stroke();
+  }
+  const hand = (angle, len, w, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(c, c);
+    ctx.lineTo(c + Math.cos(angle) * len, c + Math.sin(angle) * len); ctx.stroke();
+  };
+  hand(-Math.PI / 2 + (10 / 12) * Math.PI * 2, 56, 11, '#26454c');
+  hand(-Math.PI / 2 + (10 / 60) * Math.PI * 2, 84, 7, '#26454c');
+  hand(-Math.PI / 2 + (38 / 60) * Math.PI * 2, 78, 3.5, '#e8547f');
+  ctx.fillStyle = '#26454c';
+  ctx.beginPath(); ctx.arc(c, c, 9, 0, Math.PI * 2); ctx.fill();
+  return canvas;
+}
+
+/** One vending machine front. */
+function makeVendingTexture(bodyColor, label) {
+  const W = 256, H = 512;
+  const { canvas, ctx } = createCanvas(W, H);
+  ctx.fillStyle = bodyColor; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#f2f5f7'; ctx.fillRect(16, 22, 224, 210);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 5; col++) {
+      ctx.fillStyle = pick(['#ff6b6b', '#ffd166', '#4dabf7', '#69db7c', '#b197fc', '#ffa94d']);
+      ctx.fillRect(26 + col * 42, 32 + row * 48, 28, 40);
+    }
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(16, 22, 224, 210);
+  ctx.fillStyle = '#f4f7f9'; ctx.fillRect(22, 250, 212, 92);
+  ctx.fillStyle = bodyColor; ctx.fillRect(34, 262, 74, 66);
+  ctx.fillStyle = '#22303f';
+  ctx.font = '700 26px "Hiragino Sans","Yu Gothic",Meiryo,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, 156, 300);
+  ctx.fillStyle = '#2c3440'; ctx.fillRect(18, 368, 220, 60); ctx.fillRect(18, 448, 220, 44);
+  ctx.fillStyle = '#8d99a6'; ctx.fillRect(200, 376, 30, 44);
+  return canvas;
+}
+
+/** Light mottled overlay that keeps big green surfaces from reading as flat paint. */
+function makeFoliageTexture() {
+  const { canvas, ctx } = createCanvas(256, 256);
+  ctx.fillStyle = '#c9c9c9'; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 260; i++) {
+    ctx.globalAlpha = 0.10 + rand() * 0.22;
+    ctx.fillStyle = pick(['#efefef', '#9d9d9d', '#dcdcdc', '#858585', '#f7f7f7']);
+    const r = 6 + rand() * 34;
+    ctx.beginPath();
+    ctx.ellipse(rand() * 256, rand() * 256, r, r * (0.5 + rand() * 0.7), rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < 700; i++) {
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,.35)' : 'rgba(40,40,40,.22)';
+    ctx.beginPath();
+    ctx.ellipse(rand() * 256, rand() * 256, 1 + rand() * 2.6, 1 + rand() * 4, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return canvas;
+}
+
+/** Corrugated sheet roofing, tiled across the shelter. */
+function makeCorrugatedTexture() {
+  const { canvas, ctx } = createCanvas(128, 128);
+  ctx.fillStyle = '#cfd6da'; ctx.fillRect(0, 0, 128, 128);
+  for (let x = 0; x < 128; x += 8) {
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x, 0, 3, 128);
+    ctx.fillStyle = 'rgba(90,104,116,.35)';  ctx.fillRect(x + 5, 0, 3, 128);
+  }
+  for (let i = 0; i < 90; i++) {
+    ctx.globalAlpha = 0.05 + rand() * 0.08;
+    ctx.fillStyle = '#8a9aa6';
+    ctx.fillRect(rand() * 128, rand() * 128, 2 + rand() * 10, 1 + rand() * 3);
+  }
+  ctx.globalAlpha = 1;
+  return canvas;
+}
+
+/** Caution plate bolted under the crossbuck. */
+function makeCrossingPlateTexture() {
+  const { canvas, ctx } = createCanvas(384, 128);
+  ctx.fillStyle = '#f7d84a'; ctx.fillRect(0, 0, 384, 128);
+  ctx.strokeStyle = '#2a2f36'; ctx.lineWidth = 8; ctx.strokeRect(6, 6, 372, 116);
+  ctx.fillStyle = '#2a2f36'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 60px "Hiragino Sans","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif';
+  ctx.fillText('踏切注意', 192, 68);
+  return canvas;
+}
+
+/** Soft radial blob for additive glow sprites. */
+function makeGlowTexture() {
+  const S = 128, { canvas, ctx } = createCanvas(S, S);
+  const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0.00, 'rgba(255,255,255,1)');
+  g.addColorStop(0.22, 'rgba(255,255,255,.62)');
+  g.addColorStop(0.55, 'rgba(255,255,255,.16)');
+  g.addColorStop(1.00, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+  return canvas;
+}
+
+/** A single sakura petal (white — the material tints it). */
+function makePetalTexture() {
+  const S = 64, { canvas, ctx } = createCanvas(S, S);
+  ctx.clearRect(0, 0, S, S);
+  const g = ctx.createLinearGradient(0, 0, 0, S);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#ffd8e6');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(S / 2, S * 0.94);
+  ctx.bezierCurveTo(S * 0.02, S * 0.72, S * 0.06, S * 0.06, S / 2, S * 0.22);
+  ctx.bezierCurveTo(S * 0.94, S * 0.06, S * 0.98, S * 0.72, S / 2, S * 0.94);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(214,120,158,.5)'; ctx.lineWidth = 2; ctx.stroke();
+  return canvas;
+}
+
+/** Sky canvas (day gradient with the night sky composited on top). */
+function makeSky() {
+  const W = 512, H = 512, { canvas, ctx } = createCanvas(W, H);
+  const stars = [];
+  for (let i = 0; i < 300; i++) {
+    stars.push({ x: rand() * W, y: rand() * H * 0.62, r: 0.3 + rand() * 1.4, a: 0.30 + rand() * 0.70 });
+  }
+  return { canvas, ctx, W, H, stars };
+}
+
+/** Repaint the sky blended between day (0) and night (1). */
+function paintSky(sky, night) {
+  const { ctx, W, H, stars } = sky;
+  const day = ctx.createLinearGradient(0, 0, 0, H);
+  day.addColorStop(0.00, '#78c7f4');
+  day.addColorStop(0.38, '#bfe6ff');
+  day.addColorStop(0.68, '#e8f4ff');
+  day.addColorStop(0.86, '#ffe9f3');
+  day.addColorStop(1.00, '#fff6e6');
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = day; ctx.fillRect(0, 0, W, H);
+  if (night <= 0.002) return;
+
+  ctx.globalAlpha = clamp(night, 0, 1);
+  const ngt = ctx.createLinearGradient(0, 0, 0, H);
+  ngt.addColorStop(0.00, '#070c22');
+  ngt.addColorStop(0.45, '#141d44');
+  ngt.addColorStop(0.74, '#2b2c55');
+  ngt.addColorStop(1.00, '#4a3a5c');
+  ctx.fillStyle = ngt; ctx.fillRect(0, 0, W, H);
+  for (const s of stars) {
+    ctx.globalAlpha = clamp(night, 0, 1) * s.a;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = clamp(night, 0, 1) * 0.85;
+  const mg = ctx.createRadialGradient(W * 0.76, H * 0.17, 2, W * 0.76, H * 0.17, 78);
+  mg.addColorStop(0.00, 'rgba(255,252,235,.95)');
+  mg.addColorStop(0.18, 'rgba(255,250,225,.5)');
+  mg.addColorStop(1.00, 'rgba(255,250,225,0)');
+  ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = clamp(night, 0, 1);
+  ctx.fillStyle = '#fffdf2';
+  ctx.beginPath(); ctx.arc(W * 0.76, H * 0.17, 17, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+/* ============================================================================
+   3. Materials — MeshToonMaterial driven by a 3-step gradient ramp.
+   ========================================================================== */
+
+/** Three-band toon ramp (shadow / mid / light). */
+function makeGradientMap() {
+  const ramp = new Uint8Array([86, 162, 244]);
+  const tex = new THREE.DataTexture(ramp, ramp.length, 1, THREE.RedFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+const GRADIENT = makeGradientMap();
+
+const TEX = {
+  sky: makeSky(),
+  grass: makeGrassTexture(),
+  road: makeRoadTexture(),
+  dirt: makeSpeckleTexture('#9c7448', ['#7d5a34', '#b98a58', '#6d4d2c'], 340, 1, 4),
+  earth: makeSpeckleTexture('#8e8377', ['#6f665c', '#a79a8b', '#5c554c'], 300, 2, 6),
+  rock: makeSpeckleTexture('#7d7a76', ['#5f5d5a', '#a09c97', '#4b4a48'], 340, 3, 9),
+  ballast: makeSpeckleTexture('#a5a09a', ['#8b867f', '#c3beb6', '#6f6b66'], 540, 2, 5),
+  corrugated: makeCorrugatedTexture(),
+  foliage: makeFoliageTexture(),
+  glow: makeGlowTexture(),
+  petal: makePetalTexture(),
+};
+
+const MATERIALS = new Map();   // key -> { material, cast, receive }
+const BUCKETS = new Map();     // key -> BufferGeometry[]
+const UNIQUE = new Map();      // key -> Mesh (own material, one draw call each)
+
+/**
+ * Register a toon material and open a merge bucket for it.
+ * `cast` / `receive` decide the shadow flags of the merged mesh.
+ */
+function defineMaterial(key, color, opts = {}) {
+  const material = new THREE.MeshToonMaterial({
+    color: new THREE.Color(color),
+    gradientMap: GRADIENT,
+    transparent: !!opts.transparent,
+    opacity: opts.opacity ?? 1,
+    side: opts.side ?? THREE.FrontSide,
+    alphaTest: opts.alphaTest ?? 0,
+    depthWrite: opts.depthWrite ?? true,
+  });
+  if (opts.map) material.map = opts.map;
+  if (opts.emissive !== undefined) {
+    material.emissive = new THREE.Color(opts.emissive);
+    material.emissiveIntensity = opts.emissiveIntensity ?? 0;
+  }
+  if (opts.clippingPlanes) {
+    material.clippingPlanes = opts.clippingPlanes;
+    // a clipped train must not drop a train-shaped shadow out of the tunnel
+    material.clipShadows = true;
+  }
+  if (opts.noOutline) material.userData.outlineParameters = { visible: false };
+  material.name = key;
+  MATERIALS.set(key, { material, cast: opts.cast !== false, receive: opts.receive !== false });
+  BUCKETS.set(key, []);
+  return material;
+}
+
+// anything the train draws is clipped at the two tunnel mouths
+const clipPlanes = [
+  new THREE.Plane(new THREE.Vector3(-1, 0, 0), HILL_X - 0.05),
+  new THREE.Plane(new THREE.Vector3( 1, 0, 0), HILL_X - 0.05),
+];
+
+// — terrain
+defineMaterial('soilSurface', 0x8a6a46, { map: canvasTexture(TEX.dirt, { repeat: [12, 1] }), cast: false });
+defineMaterial('soil',        0x6f5334, { map: canvasTexture(TEX.dirt,  { repeat: [14, 1] }), cast: false });
+defineMaterial('earth',       0x9b9186, { map: canvasTexture(TEX.earth, { repeat: [12, 1] }), cast: false });
+defineMaterial('rock',        0x807d79, { map: canvasTexture(TEX.rock,  { repeat: [10, 1] }), cast: false });
+defineMaterial('ballast',     0x9d968c, { map: canvasTexture(TEX.ballast, { repeat: [22, 2] }) });
+defineMaterial('asphalt',     0xffffff, { map: canvasTexture(TEX.road), cast: false });
+defineMaterial('asphaltPanel',0x6f757c, { cast: false });
+defineMaterial('tunnelDark',  0x161b22, { side: THREE.BackSide, cast: false, receive: false, noOutline: true });
+
+// — permanent way
+defineMaterial('sleeper', 0x6b5340, { cast: false });
+defineMaterial('rail',    0xb6bcc2);
+defineMaterial('wire',    0x3c434c, { cast: false });
+
+// — concrete, platform, station
+defineMaterial('concrete',     0xd5d3cb);
+defineMaterial('concreteDark', 0xa8a69e);
+defineMaterial('platform',     0xc8c6bd);
+defineMaterial('platformEdge', 0xeeeae0);
+defineMaterial('tactile',      0xf4cf3b);
+defineMaterial('wallCream',    0xf3e7d0);
+defineMaterial('wallWood',     0x8d6a4b);
+defineMaterial('doorDark',     0x4a5b66);
+defineMaterial('roofTeal',     0x2aa79f);
+defineMaterial('roofRed',      0xb95f4d);
+defineMaterial('roofBlue',     0x5b7c92);
+defineMaterial('roofSlate',    0x77808c);
+defineMaterial('roofCorrugated', 0xd2d9dd, { map: canvasTexture(TEX.corrugated, { repeat: [10, 1] }) });
+defineMaterial('window',       0x2f4a5e, { emissive: 0xffcf7a, emissiveIntensity: 0 });
+defineMaterial('windowDark',   0x3a4a58);
+
+// — greenery
+defineMaterial('trunk',    0x6f5140);
+defineMaterial('pink',     0xf98bb3);
+defineMaterial('pinkLight',0xffb6d0);
+const FOLIAGE = canvasTexture(TEX.foliage, { repeat: [3, 2] });
+defineMaterial('leaf',     0x5cb84e, { map: FOLIAGE });
+defineMaterial('leafDark', 0x46a044, { map: FOLIAGE });
+defineMaterial('soilBed',  0x6a4a30, { cast: false });
+defineMaterial('crop',     0x74c451);
+
+// — furniture, signals, metal
+defineMaterial('metal',       0x9aa3ad);
+defineMaterial('plasticRed',  0xc4443c);
+defineMaterial('plasticBlue', 0x2f6fd0);
+defineMaterial('white',       0xf4f4ef);
+defineMaterial('yellowPost',  0xf0c93c);
+defineMaterial('lampGlass',   0xf2f0e4, { emissive: 0xffe3a3, emissiveIntensity: 0 });
+defineMaterial('redLampA',    0x8c2b26, { emissive: 0xff3b30, emissiveIntensity: 0 });
+defineMaterial('redLampB',    0x8c2b26, { emissive: 0xff3b30, emissiveIntensity: 0 });
+
+// — the train
+defineMaterial('trainBody',   0xfbfbfa, { clippingPlanes: clipPlanes });
+defineMaterial('trainStripe', 0xff7fae, { clippingPlanes: clipPlanes });
+defineMaterial('trainRoof',   0xc9ced4, { clippingPlanes: clipPlanes });
+defineMaterial('trainGlass',  0x35506b, { clippingPlanes: clipPlanes, emissive: 0xffd9a0, emissiveIntensity: 0 });
+defineMaterial('trainSkirt',  0x6d7783, { clippingPlanes: clipPlanes, cast: false });
+defineMaterial('trainGear',   0x50585f, { clippingPlanes: clipPlanes });
+defineMaterial('trainInterior', 0x2b333a, { clippingPlanes: clipPlanes, emissive: 0xffdca6, emissiveIntensity: 0 });
+defineMaterial('headlamp',    0xfff6d8, { clippingPlanes: clipPlanes, emissive: 0xfff2c8, emissiveIntensity: 0 });
+
+/* ============================================================================
+   4. Static geometry builder — everything merges per material.
+   ========================================================================== */
+
+let currentTransform = new THREE.Matrix4();
+const _pos = new THREE.Vector3(), _quat = new THREE.Quaternion();
+const _one = new THREE.Vector3(1, 1, 1), _euler = new THREE.Euler();
+const _local = new THREE.Matrix4();
+const isIdentity = (m) => m.equals(_identity);
+const _identity = new THREE.Matrix4();
+
+/**
+ * Run `fn` inside a transform context, so geometry can be authored in a local
+ * frame (rotated houses, randomly turned trees) and still land in world space.
+ */
+function inTransform(x, y, z, ry, scale, fn) {
+  const saved = currentTransform.clone();
+  currentTransform.multiply(new THREE.Matrix4().compose(
+    new THREE.Vector3(x, y, z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)),
+    new THREE.Vector3(scale, scale, scale),
+  ));
+  fn();
+  currentTransform.copy(saved);
+}
+
+/** Add one flat-shaded, world-space copy of `geometry` to a material bucket. */
+function add(key, geometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const bucket = BUCKETS.get(key);
+  if (!bucket) throw new Error(`unknown material bucket: ${key}`);
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  _local.compose(_pos.set(x, y, z), _quat.setFromEuler(_euler.set(rx, ry, rz, 'XYZ')), _one);
+  flat.applyMatrix4(_local);
+  if (!isIdentity(currentTransform)) flat.applyMatrix4(currentTransform);
+  flat.computeVertexNormals();
+  bucket.push(flat);
+}
+
+/** Centred box: (material, size, centre, euler). */
+const box = (key, sx, sy, sz, x, y, z, ry = 0, rx = 0, rz = 0) =>
+  add(key, new THREE.BoxGeometry(sx, sy, sz), x, y, z, rx, ry, rz);
+
+/** Box from min/max extents (either order) — the workhorse for architecture. */
+const span = (key, x0, x1, y0, y1, z0, z1) =>
+  box(key, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0),
+      (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+
+const cyl = (key, rTop, rBot, h, x, y, z, seg = 8, rx = 0, ry = 0, rz = 0) =>
+  add(key, new THREE.CylinderGeometry(rTop, rBot, h, seg), x, y, z, rx, ry, rz);
+
+const blob = (key, r, x, y, z, detail = 1) =>
+  add(key, new THREE.IcosahedronGeometry(r, detail), x, y, z);
+
+/** Symmetric gable roof; the ridge runs along X. */
+function gableRoof(key, x0, x1, zA, zB, yEave, yRidge, thickness = 0.26) {
+  const zRidge = (zA + zB) / 2;
+  for (const zEave of [zA, zB]) {
+    const dz = zRidge - zEave, dy = yRidge - yEave;
+    const len = Math.hypot(dz, dy);
+    const angle = Math.atan2(dy, -dz);
+    box(key, (x1 - x0) * 1.06, thickness, len + 0.14,
+        (x0 + x1) / 2, (yEave + yRidge) / 2, (zEave + zRidge) / 2, 0, angle, 0);
+  }
+  box(key, (x1 - x0) * 1.08, thickness * 1.15, thickness * 1.7,
+      (x0 + x1) / 2, yRidge + thickness * 0.22, zRidge);
+}
+
+/** Sagging wire between two points (quadratic bezier tube). */
+function wireSpan(key, a, b, sag, radius = 0.028) {
+  const from = new THREE.Vector3(a[0], a[1], a[2]);
+  const to = new THREE.Vector3(b[0], b[1], b[2]);
+  const mid = from.clone().add(to).multiplyScalar(0.5);
+  mid.y -= sag;
+  add(key, new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, to), 8, radius, 4, false));
+}
+
+/** A textured plane that owns its material (signs, clock, road markings). */
+function uniquePlane(key, x, y, z, w, h, ry = 0, rx = 0) {
+  const meta = MATERIALS.get(key);
+  if (!meta) throw new Error(`unique material ${key} is not defined`);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), meta.material);
+  mesh.position.set(x, y, z);
+  mesh.rotation.set(rx, ry, 0);
+  mesh.castShadow = meta.cast;
+  mesh.receiveShadow = meta.receive;
+  UNIQUE.set(`${key}#${UNIQUE.size}`, mesh);
+  return mesh;
+}
+
+/* ---- parts of the world -------------------------------------------------- */
+
+/** The floating block: grass slab over banded soil, earth and bedrock. */
+function buildBlock() {
+  span('soilSurface', BLOCK.x0, BLOCK.x1, -0.75, 0, BLOCK.z0, BLOCK.z1);
+  span('soil',  BLOCK.x0, BLOCK.x1, -3.4, -0.75, BLOCK.z0, BLOCK.z1);
+  span('earth', BLOCK.x0, BLOCK.x1, -6.2, -3.4,  BLOCK.z0, BLOCK.z1);
+  span('rock',  BLOCK.x0, BLOCK.x1, BLOCK.bottom, -6.2, BLOCK.z0, BLOCK.z1);
+  for (let i = 0; i < 26; i++) {
+    const side = rand() < 0.5 ? -1 : 1;
+    blob('rock', rnd(0.16, 0.4), side * rnd(25.7, 26.3), rnd(-8.2, -3.6), rnd(-10.4, 10.4), 0);
+  }
+}
+
+/** Ballast, sleepers and rails, straight through both tunnels. */
+function buildTrack() {
+  span('ballast', BLOCK.x0, BLOCK.x1, 0, 0.24, -2.6, 2.6);
+  span('ballast', BLOCK.x0, BLOCK.x1, 0, 0.34, -1.15, 1.15);
+  for (let x = BLOCK.x0 + 0.3; x <= BLOCK.x1 - 0.3; x += 0.66) {
+    box('sleeper', 0.24, 0.14, 2.5, x, TRACK.sleeperTop - 0.07, 0);
+  }
+  for (const z of [-TRACK.gauge / 2, TRACK.gauge / 2]) {
+    span('rail', BLOCK.x0, BLOCK.x1, TRACK.sleeperTop, TRACK.sleeperTop + 0.14, z - 0.045, z + 0.045);
+  }
+}
+
+/** Green terraced hillsides at both ends, each pierced by a concrete portal. */
+function buildTunnels() {
+  for (const side of [1, -1]) {
+    const xFace = side * HILL_X;
+    const xEdge = side * BLOCK.x1;
+    const xa = Math.min(xFace, xEdge), xb = Math.max(xFace, xEdge);
+    const zBore = BORE.halfWidth;
+
+    // one terrace: solid, minus the bore carved through it
+    const terrace = (x0, x1, y0, y1) => {
+      const a = Math.min(x0, x1), b = Math.max(x0, x1);
+      if (y0 >= BORE.height) { span('leafDark', a, b, y0, y1, BLOCK.z0, BLOCK.z1); return; }
+      span('leafDark', a, b, y0, Math.min(y1, BORE.height), BLOCK.z0, -zBore);
+      span('leafDark', a, b, y0, Math.min(y1, BORE.height), zBore, BLOCK.z1);
+      if (y1 > BORE.height) span('leafDark', a, b, BORE.height, y1, -zBore, zBore);
+    };
+    // every terrace clears the bore, so the hillside never opens into a slot
+    terrace(xFace, side * 19.5, 0, 6.3);
+    terrace(side * 19.0, side * 22.0, 0, 7.6);
+    terrace(side * 21.5, xEdge, 0, 8.7);
+
+    // inside-out box = a bottomless dark bore you can see into
+    span('tunnelDark', xa - side * 0.45, xb, -0.3, BORE.height + 0.1, -zBore - 0.12, zBore + 0.12);
+
+    // concrete portal frame
+    const jw = 0.9, fa = xFace - side * 0.35, fb = xFace + side * 0.35;
+    span('concrete', fa, fb, 0, 6.4, zBore, zBore + jw);
+    span('concrete', fa, fb, 0, 6.4, -zBore - jw, -zBore);
+    span('concrete', fa, fb, BORE.height, 6.4, -zBore - jw, zBore + jw);
+    // wing walls holding the cutting
+    span('concrete', fa, fb, 0, 2.6, zBore + jw, zBore + jw + 2.6);
+    span('concrete', fa, fb, 0, 2.6, -zBore - jw - 2.6, -zBore - jw);
+    // nameplate bolted flat onto the concrete lintel
+    uniquePlane('tunnelPlate', xFace - side * 0.37, 5.82, 0, 3.0, 0.68, side > 0 ? -Math.PI / 2 : Math.PI / 2);
+  }
+}
+
+/** Concrete platform with the yellow tactile strip and end guards. */
+function buildPlatform() {
+  const y = PLAT.top;
+  span('platform', PLAT.x0, PLAT.x1, 0, y, PLAT.z0, PLAT.z1);
+  span('platformEdge', PLAT.x0, PLAT.x1, y, y + 0.035, PLAT.z1 - 0.34, PLAT.z1);
+  span('platformEdge', PLAT.x0, PLAT.x0 + 0.3, y, y + 0.035, PLAT.z0, PLAT.z1);
+  span('platformEdge', PLAT.x1 - 0.3, PLAT.x1, y, y + 0.035, PLAT.z0, PLAT.z1);
+  span('tactile', PLAT.x0 + 0.8, PLAT.x1 - 0.8, y + 0.035, y + 0.08, PLAT.z1 - 0.82, PLAT.z1 - 0.44);
+  // access ramp at the west end
+  box('platform', 2.4, 0.28, 4.2, PLAT.x0 - 1.1, y * 0.55, -5.6, 0, 0, 0.26);
+}
+
+/** Station building: cream walls, teal gable roof, 春風駅 sign. */
+function buildStation() {
+  const x0 = -1.5, x1 = 6.5, z0 = -10.2, z1 = -7.4, yTop = 3.15;
+
+  span('wallCream', x0, x1, 0, yTop, z0, z1);
+  span('wallWood', x0 + 0.1, x1 - 0.1, 0, 0.35, z0 - 0.06, z1 + 0.06);
+  span('window', 0.6, 3.4, 1.45, 2.6, z1 - 0.02, z1 + 0.05);
+  span('window', 3.9, 5.9, 1.45, 2.6, z1 - 0.02, z1 + 0.05);
+  span('doorDark', 1.1, 2.7, 0, 2.3, z1 - 0.02, z1 + 0.07);
+  span('window', x0 - 0.05, x0 + 0.02, 1.45, 2.6, -9.6, -8.3);
+
+  // entrance canopy
+  span('roofSlate', 0.7, 3.1, 2.75, 2.96, z1 + 0.05, z1 + 1.5);
+  span('metal', 0.78, 0.94, 0, 2.75, z1 + 1.32, z1 + 1.48);
+  span('metal', 2.86, 3.02, 0, 2.75, z1 + 1.32, z1 + 1.48);
+
+  // teal gable roof; the front eave reaches out over the platform
+  const zBack = z0 - 0.6, zFront = z1 + 2.4;
+  gableRoof('roofTeal', x0 - 0.35, x1 + 0.35, zBack, zFront, 3.05, 4.55, 0.3);
+  span('roofTeal', x0 - 0.35, x1 + 0.35, 3.02, 3.3, zBack, zFront);
+  for (const px of [1.2, 4.8]) span('metal', px - 0.09, px + 0.09, PLAT.top, 3.05, z1 + 2.16, z1 + 2.34);
+
+  // 春風駅 mounted flat on the platform-side slope of the roof
+  const zRidge = (zBack + zFront) / 2;
+  const pitch = Math.atan2(4.55 - 3.05, Math.abs(zFront - zRidge));
+  uniquePlane('stationSign',
+    3.9,
+    (3.05 + 4.55) / 2 + Math.cos(pitch) * 0.24,
+    (zFront + zRidge) / 2 + Math.sin(pitch) * 0.24,
+    3.1, 1.05, 0, -(Math.PI / 2 - pitch));
+  // and a second one on the west gable end
+  uniquePlane('stationSign', x0 - 0.42, 3.85, -8.8, 2.4, 0.8, -Math.PI / 2, 0);
+}
+
+/** Open shelter with a corrugated roof, benches and a hanging clock. */
+function buildShelter() {
+  const y = PLAT.top, x0 = -12, x1 = -8, z0 = -7.2, z1 = -4.6;
+  for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) {
+    span('metal', px - 0.08, px + 0.08, y, y + 2.7, pz - 0.08, pz + 0.08);
+  }
+  span('wallWood', x0, x1, y, y + 2.6, z0, z0 + 0.14);
+  box('roofCorrugated', x1 - x0 + 0.8, 0.14, z1 - z0 + 1.0, (x0 + x1) / 2, y + 2.78, (z0 + z1) / 2, 0, 0.05, 0);
+  span('metal', x0 - 0.4, x1 + 0.4, y + 2.62, y + 2.72, z1 + 0.34, z1 + 0.5);
+
+  // hanging clock
+  cyl('metal', 0.03, 0.03, 0.55, -10, y + 2.5, z1 + 0.36, 6);
+  uniquePlane('clock', -10, y + 1.98, z1 + 0.38, 0.95, 0.95);
+
+  bench(-11.4, -8.6, z1 - 1.3);
+  bench(1.8, 4.2, PLAT.z0 + 1.4);
+}
+
+/** Simple slatted bench. */
+function bench(x0, x1, z) {
+  const y = PLAT.top;
+  span('wallWood', x0, x1, y + 0.42, y + 0.53, z, z + 0.62);
+  span('wallWood', x0, x1, y + 0.58, y + 0.95, z + 0.52, z + 0.62);
+  for (const px of [x0 + 0.16, x1 - 0.16]) {
+    span('metal', px - 0.06, px + 0.06, y, y + 0.44, z + 0.06, z + 0.56);
+  }
+}
+
+const LAMP_POINTS = [];       // lit at night
+const STREET_LAMP_POINTS = [];
+
+/** Vending machines, bins, name board and platform lamps. */
+function buildPlatformFurniture() {
+  const y = PLAT.top;
+
+  for (const [mx, key] of [[-6.6, 'plasticRed'], [-5.4, 'plasticBlue']]) {
+    span(key, mx - 0.55, mx + 0.55, y, y + 1.9, -7.05, -6.25);
+    span('metal', mx - 0.58, mx + 0.58, y + 1.9, y + 1.98, -7.1, -6.2);
+    uniquePlane(key === 'plasticRed' ? 'vendingRed' : 'vendingBlue', mx, y + 1.05, -6.24, 0.98, 1.68);
+  }
+
+  span('plasticBlue', -4.75, -4.45, y, y + 0.85, -7.0, -6.55);
+  span('plasticRed',  -4.40, -4.10, y, y + 0.85, -7.0, -6.55);
+  span('metal', -4.8, -4.05, y + 0.85, y + 0.95, -7.05, -6.5);
+
+  // name board
+  for (const px of [-1.5, 2.1]) span('metal', px - 0.08, px + 0.08, y, y + 2.9, -4.5, -4.34);
+  span('metal', -1.68, 2.28, y + 1.8, y + 2.9, -4.56, -4.28);
+  uniquePlane('nameBoard', 0.3, y + 2.35, -4.26, 3.7, 0.95);
+
+  // platform lamps
+  for (const lx of [-7.5, -0.6, 4.0]) {
+    span('metal', lx - 0.08, lx + 0.08, y, y + 4.1, -4.06, -3.9);
+    span('metal', lx - 0.12, lx + 0.12, y + 3.9, y + 4.1, -4.3, -3.66);
+    span('lampGlass', lx - 0.34, lx + 0.34, y + 3.62, y + 3.96, -4.56, -3.4);
+    LAMP_POINTS.push(new THREE.Vector3(lx, y + 3.8, -3.98));
+  }
+  // end-of-platform barrier
+  span('metal', PLAT.x1 - 0.9, PLAT.x1 - 0.78, y, y + 1.05, PLAT.z0, PLAT.z1);
+  for (let pz = PLAT.z0; pz < PLAT.z1; pz += 0.75) {
+    span('metal', PLAT.x1 - 1.05, PLAT.x1 - 0.63, y + 0.4, y + 0.5, pz, pz + 0.1);
+  }
+}
+
+/** The road, its kerbs and the two street lamps beside it. */
+function buildRoad() {
+  const { x0, x1, cx } = ROAD;
+  const seg = (z0, z1, v0, v1) => {
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
+    g.rotateX(-Math.PI / 2);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, lerp(v0, v1, uv.getY(i)), uv.getX(i));
+    add('asphalt', g, (x0 + x1) / 2, 0.015, (z0 + z1) / 2);
+  };
+  const total = BLOCK.z1 - BLOCK.z0;
+  seg(2.9, BLOCK.z1, 0, (BLOCK.z1 - 2.9) / total);
+  seg(BLOCK.z0, -2.9, 1, (BLOCK.z1 + 2.9) / total);
+  span('asphaltPanel', x0, x1, 0, 0.40, -2.9, 2.9);
+
+  for (const [ax, az] of [[x0 - 0.22, 2.9], [x1, 2.9], [x0 - 0.22, BLOCK.z0], [x1, BLOCK.z0]]) {
+    const bz = az === 2.9 ? BLOCK.z1 : -2.9;
+    span('concreteDark', ax, ax + 0.22, 0, 0.18, Math.min(az, bz), Math.max(az, bz));
+  }
+
+  for (const [sx, sz] of [[x0 - 0.9, 6.2], [x1 + 0.9, -6.2]]) {
+    const armDir = sx < cx ? 1 : -1;
+    span('metal', sx - 0.09, sx + 0.09, 0, 4.3, sz - 0.09, sz + 0.09);
+    span('metal', sx - 0.1, sx + armDir * 1.5, 4.15, 4.32, sz - 0.12, sz + 0.12);
+    const tipX = sx + armDir * 1.35;
+    span('lampGlass', tipX - 0.3, tipX + 0.3, 3.92, 4.2, sz - 0.28, sz + 0.28);
+    STREET_LAMP_POINTS.push(new THREE.Vector3(tipX, 4.08, sz));
+  }
+}
+
+const CROSSING = { arms: [], active: false, blink: 0, angle: 1.32, target: 1.32 };
+const RED_LAMPS = [];
+
+/** Level crossing: masts, crossbucks, flashing lamps, lowering barrier arms. */
+function buildCrossing() {
+  const mastX = [ROAD.cx - 3.9, ROAD.cx + 3.9];
+  const mastZ = [3.8, -3.8];
+
+  for (let i = 0; i < 2; i++) {
+    const mx = mastX[i], mz = mastZ[i], dir = i === 0 ? 1 : -1;
+
+    span('yellowPost', mx - 0.13, mx + 0.13, 0, 4.35, mz - 0.13, mz + 0.13);
+    for (let s = 0; s < 4; s++) {
+      span('white', mx - 0.145, mx + 0.145, 0.35 + s * 0.95, 0.58 + s * 0.95, mz - 0.145, mz + 0.145);
+    }
+    span('concreteDark', mx - 0.32, mx + 0.32, 0, 0.14, mz - 0.32, mz + 0.32);
+
+    // crossbuck X + caution plate, facing along the road
+    for (const a of [Math.PI / 4, -Math.PI / 4]) {
+      box('white', 1.25, 0.19, 0.07, mx, 4.0, mz + dir * 0.24, 0, 0, a);
+    }
+    box('yellowPost', 0.5, 0.4, 0.07, mx, 4.0, mz + dir * 0.17);
+    uniquePlane('crossingPlate', mx, 3.4, mz + dir * 0.22, 0.95, 0.32, dir > 0 ? 0 : Math.PI);
+
+    // lamps: left bank flashes against right bank
+    const lz = mz + dir * 0.28;
+    span('white', mx - 0.74, mx - 0.14, 2.58, 3.22, lz - 0.1, lz + 0.02);
+    span('white', mx + 0.14, mx + 0.74, 2.58, 3.22, lz - 0.1, lz + 0.02);
+    span('redLampA', mx - 0.62, mx - 0.26, 2.74, 3.06, lz - 0.02, lz + 0.16);
+    span('redLampB', mx + 0.26, mx + 0.62, 2.74, 3.06, lz - 0.02, lz + 0.16);
+    RED_LAMPS.push(new THREE.Vector3(mx - 0.44, 2.9, lz + 0.18));
+    RED_LAMPS.push(new THREE.Vector3(mx + 0.44, 2.9, lz + 0.18));
+
+    // barrier rig — rotates about Z so the arm sweeps down over the road
+    const pivot = new THREE.Group();
+    pivot.position.set(mx, 1.25, mz);
+    const armLen = 7.8;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.15, 0.1), MATERIALS.get('white').material);
+    bar.position.x = dir * armLen / 2;
+    bar.castShadow = true; bar.receiveShadow = true;
+    pivot.add(bar);
+    for (let s = 0; s < 5; s++) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.17, 0.12), MATERIALS.get('plasticRed').material);
+      stripe.position.x = dir * (0.95 + s * 1.45);
+      stripe.castShadow = true;
+      pivot.add(stripe);
+    }
+    const weight = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.32), MATERIALS.get('metal').material);
+    weight.position.x = dir * -0.36;
+    weight.castShadow = true;
+    pivot.add(weight);
+    pivot.rotation.z = CROSSING.angle * dir;
+    scene.add(pivot);
+    CROSSING.arms.push({ pivot, dir });
+
+    uniquePlane('crossingPlate', mx, 2.32, mz + dir * 0.22, 0.66, 0.24, dir > 0 ? 0 : Math.PI);
+  }
+}
+
+/** A handful of village houses along the ridge line. */
+function buildVillage() {
+  const houses = [
+    { x: -14.6, z: 7.8, w: 4.6, d: 3.8, h: 2.6, ry:  0.11, wall: 'wallCream', roof: 'roofBlue'  },
+    { x:  -9.8, z: 8.2, w: 4.2, d: 3.6, h: 2.4, ry: -0.07, wall: 'wallWood',  roof: 'roofRed'   },
+    { x:  -4.6, z: 7.6, w: 4.6, d: 4.0, h: 2.9, ry:  0.06, wall: 'wallCream', roof: 'roofSlate' },
+    { x:   1.4, z: 8.2, w: 4.2, d: 3.6, h: 2.5, ry: -0.12, wall: 'wallWood',  roof: 'roofBlue'  },
+    { x:  15.6, z: -9.0, w: 2.8, d: 2.6, h: 2.2, ry: 0.30, wall: 'wallWood',  roof: 'roofRed'   },
+  ];
+  for (const h of houses) {
+    inTransform(h.x, 0, h.z, h.ry, 1, () => {
+      span(h.wall, -h.w / 2, h.w / 2, 0, h.h, -h.d / 2, h.d / 2);
+      span('windowDark', -h.w / 2 + 0.4, -h.w / 2 + 1.5, h.h * 0.45, h.h * 0.8, h.d / 2 - 0.02, h.d / 2 + 0.06);
+      span('window',     h.w / 2 - 1.6, h.w / 2 - 0.5, h.h * 0.45, h.h * 0.8, h.d / 2 - 0.02, h.d / 2 + 0.06);
+      span('window',     -h.w / 2 + 0.4, h.w / 2 - 0.4, h.h * 0.42, h.h * 0.78, -h.d / 2 - 0.06, -h.d / 2 + 0.02);
+      span('doorDark',   -0.45, 0.45, 0, h.h * 0.62, h.d / 2 - 0.02, h.d / 2 + 0.07);
+      gableRoof(h.roof, -h.w / 2 - 0.35, h.w / 2 + 0.35, -h.d / 2 - 0.55, h.d / 2 + 0.55, h.h - 0.05, h.h + 1.15);
+      span('concreteDark', -h.w / 2 - 0.3, h.w / 2 + 0.3, 0, 0.14, -h.d / 2 - 0.3, h.d / 2 + 0.3);
+      span('concreteDark', 0.24, 0.6, h.h + 0.5, h.h + 1.35, -h.d * 0.2, h.d * 0.14);
+    });
+  }
+}
+
+/** Vegetable patch in raised soil beds. */
+function buildVegetablePatch() {
+  for (let bx = -16.6; bx < -13.4; bx += 1.1) {
+    span('soilBed', bx, bx + 0.8, 0, 0.16, -10.0, -8.2);
+    for (let z = -9.8; z < -8.3; z += 0.6) {
+      const leafy = 0.22 + rand() * 0.12;
+      box('crop', 0.64, leafy, 0.34, bx + 0.4, 0.16 + leafy / 2, z, rnd(-0.25, 0.25));
+    }
+  }
+  span('wallWood', -13.1, -12.6, 0, 0.5, -9.4, -8.9);
+  span('metal', -13.2, -12.5, 0.5, 0.58, -9.5, -8.8);
+}
+
+/** Post-and-rail fencing along both long edges. */
+function buildFences() {
+  const run = (z, xa, xb) => {
+    for (let px = xa; px <= xb; px += 2.2) span('wallWood', px - 0.07, px + 0.07, 0, 1.15, z - 0.07, z + 0.07);
+    for (const y of [0.52, 0.98]) span('wallWood', xa, xb, y, y + 0.11, z - 0.05, z + 0.05);
+  };
+  for (const z of [BLOCK.z1 - 0.5, BLOCK.z0 + 0.5]) {
+    run(z, -16.8, ROAD.x0 - 0.5);
+    run(z, ROAD.x1 + 0.5, 16.8);
+  }
+}
+
+/** Utility poles with sagging wires, plus the catenary over the track. */
+function buildWires() {
+  const runs = [
+    { z: 4.6, xs: [-16, -10.5, -5, 0.5, 6.6], h: 6.6 },
+    { z: -10.4, xs: [-15, -9, -3], h: 6.0 },
+  ];
+  for (const run of runs) {
+    for (const px of run.xs) {
+      span('wallWood', px - 0.13, px + 0.13, 0, run.h, run.z - 0.13, run.z + 0.13);
+      span('wallWood', px - 1.05, px + 1.05, run.h - 0.55, run.h - 0.42, run.z - 0.07, run.z + 0.07);
+      span('wallWood', px - 0.75, px + 0.75, run.h - 0.95, run.h - 0.83, run.z - 0.07, run.z + 0.07);
+      for (const off of [-0.95, 0, 0.95]) cyl('metal', 0.045, 0.045, 0.22, px + off, run.h - 0.3, run.z, 6);
+    }
+    for (let i = 0; i < run.xs.length - 1; i++) {
+      const a = run.xs[i], b = run.xs[i + 1];
+      const sag = clamp((b - a) * 0.085, 0.3, 0.95);
+      for (const off of [-0.95, 0, 0.95]) {
+        wireSpan('wire', [a + off, run.h - 0.28, run.z], [b + off, run.h - 0.28, run.z], sag);
+      }
+    }
+  }
+
+  // catenary: masts beside the platform, messenger + contact wire + droppers
+  const mastZ = -2.95;
+  for (const mx of [-22, -14, -6, 2]) {
+    span('metal', mx - 0.1, mx + 0.1, 0, 6.1, mastZ - 0.1, mastZ + 0.1);
+    span('metal', mx - 0.08, mx + 0.08, 5.5, 5.66, mastZ, 0.25);
+    box('metal', 0.08, 3.4, 0.08, mx, 4.3, mastZ + 1.55, 0, 0, 0.5);
+    span('concreteDark', mx - 0.32, mx + 0.32, 0, 0.18, mastZ - 0.32, mastZ + 0.32);
+  }
+  const wx0 = BLOCK.x0 + 0.2, wx1 = HILL_X - 0.3;
+  span('wire', wx0, wx1, 5.52, 5.58, -0.06, 0.06);
+  span('wire', wx0, wx1, 5.02, 5.07, -0.05, 0.05);
+  for (let x = wx0; x < wx1; x += 2.6) span('wire', x, x + 0.05, 5.05, 5.55, -0.03, 0.03);
+}
+
+/** Cherry trees: faceted trunk with puffy pink blob crowns. */
+function buildTrees() {
+  for (const spot of TREES) {
+    inTransform(spot.x, spot.y ?? 0, spot.z, rnd(0, Math.PI * 2), rnd(0.85, 1.15), () => {
+      cyl('trunk', 0.26, 0.42, 3.5, 0, 1.75, 0, 7);
+      const crown = [
+        [0.0, 4.5, 0.0, 1.72], [1.5, 4.2, 0.5, 1.32], [-1.5, 4.3, -0.4, 1.28],
+        [0.5, 5.5, -0.9, 1.18], [-0.7, 5.6, 0.9, 1.14], [0.2, 3.7, 1.5, 1.0],
+        [-0.3, 3.8, -1.5, 1.05], [1.0, 5.0, 1.2, 1.05],
+      ];
+      for (let i = 0; i < crown.length; i++) {
+        const [bx, by, bz, br] = crown[i];
+        blob(i % 2 === 0 ? 'pink' : 'pinkLight', br, bx, by, bz, 1);
+      }
+      blob('trunk', 1.0, 0, 3.1, 0, 1);
+    });
+  }
+}
+
+/** Bushes, shrubs and a few framing trees, all seeded and collision-checked. */
+function buildScatter() {
+  const blocked = (x, z) =>
+    Math.abs(z) < 2.95 ||
+    (x > PLAT.x0 - 2 && x < PLAT.x1 + 2 && z > PLAT.z0 - 1 && z < PLAT.z1 + 0.6) ||
+    (x > ROAD.x0 - 1.5 && x < ROAD.x1 + 1.5) ||
+    Math.abs(x) > 17.2 ||
+    (z > 5.2 && x > -17.2 && x < 6.5) ||
+    (x > -17.5 && x < -12.4 && z < -7.4);
+
+  let placed = 0, tries = 0;
+  while (placed < 30 && tries < 900) {
+    tries++;
+    const x = rnd(BLOCK.x0 + 1.2, BLOCK.x1 - 1.2);
+    const z = rnd(BLOCK.z0 + 1.2, BLOCK.z1 - 1.2);
+    if (blocked(x, z)) continue;
+    placed++;
+    for (let i = 0, n = 1 + ((rand() * 3) | 0); i < n; i++) {
+      blob(rand() < 0.55 ? 'leaf' : 'leafDark', rnd(0.32, 0.82),
+           x + rnd(-1, 1), rnd(0.25, 0.65), z + rnd(-1, 1), 0);
+    }
+    if (rand() < 0.35) cyl('trunk', 0.09, 0.12, 0.7, x, 0.35, z, 5);
+  }
+  // shrubs on the tunnel hills give the silhouette some texture
+  for (let i = 0; i < 26; i++) {
+    const side = rand() < 0.5 ? 1 : -1;
+    const z = rnd(BLOCK.z0 + 1, BLOCK.z1 - 1);
+    if (Math.abs(z) < 3.4) continue;
+    const ax = rnd(18.4, 25.4);
+    const top = ax > 22.0 ? 8.7 : ax > 19.5 ? 7.6 : 6.3;
+    blob(rand() < 0.5 ? 'leaf' : 'leafDark', rnd(0.4, 0.95), side * ax, top + rnd(0.05, 0.3), z, 0);
+  }
+  // small trees framing the platform / road
+  for (const [x, z] of [[3.0, 4.4], [-17.0, -9.4], [16.6, -6.2]]) {
+    cyl('trunk', 0.1, 0.14, 1.6, x, 0.8, z, 6);
+    blob('leaf', 0.9, x, 1.95, z, 1);
+    blob('leafDark', 0.72, x + 0.42, 2.35, z - 0.32, 1);
+  }
+}
+
+/* ============================================================================
+   5. Scene, camera, lights, outline pass.
+   ========================================================================== */
+
+const canvasEl = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.localClippingEnabled = true;
+maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+const scene = new THREE.Scene();
+const skyTexture = canvasTexture(TEX.sky.canvas);
+paintSky(TEX.sky, 0);
+scene.background = skyTexture;
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 700);
+const controls = new OrbitControls(camera, canvasEl);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.rotateSpeed = 0.72;
+controls.zoomSpeed = 0.85;
+controls.minPolarAngle = 0.2;
+controls.maxPolarAngle = Math.PI * 0.505;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.42;
+controls.target.set(0, 0.8, -0.5);
+
+const effect = new OutlineEffect(renderer, {
+  defaultThickness: 0.0026,
+  defaultColor: [0.05, 0.06, 0.11],
+  defaultAlpha: 0.92,
+  defaultKeepAlive: true,
+});
+
+const sun = new THREE.DirectionalLight(0xfff2da, 2.5);
+sun.position.set(-30, 44, 26);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -40; sun.shadow.camera.right = 40;
+sun.shadow.camera.top = 40;   sun.shadow.camera.bottom = -40;
+sun.shadow.camera.near = 2;   sun.shadow.camera.far = 140;
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.035;
+scene.add(sun, sun.target);
+
+const hemi = new THREE.HemisphereLight(0xdff0ff, 0x6f8f56, 0.95);
+const ambient = new THREE.AmbientLight(0xffffff, 0.28);
+scene.add(hemi, ambient);
+
+const NIGHT_LIGHTS = [];
+/** A point light that only burns after dark. */
+function addNightLight(x, y, z, color, intensity, distance) {
+  const light = new THREE.PointLight(color, 0, distance, 2);
+  light.position.set(x, y, z);
+  light.visible = false;
+  scene.add(light);
+  NIGHT_LIGHTS.push({ light, intensity });
+}
+
+/* ============================================================================
+   6. The train — built in its own merged buckets, clipped at the portals.
+   ========================================================================== */
+
+const TRAIN = new THREE.Group();
+const TRAIN_HEADLIGHTS = [];
+
+/* Two doorways per car per flank; only the platform-side pair opens. */
+const DOORWAY = {
+  centre: 3.35, halfW: 0.58, y0: 1.14, y1: 3.04,
+  skin: 0.02,        // outer skin the opening is cut into
+  pocket: 0.10,      // hollow behind the skin that swallows the sliding leaf
+};
+
+const DOOR = {
+  leaves: [],          // { x, dir, side, opens } in train-local space
+  meshes: null,        // { body, glass, stripe, seam } instanced meshes
+  dummy: new THREE.Object3D(),
+  progress: -1,        // last applied open amount, so idle frames cost nothing
+  slide: 0.60,         // how far each leaf travels to clear the opening
+  leafW: 0.60,
+  leafH: 1.92,
+  centreY: 2.09,
+  depth: 1.305,        // |z| of a leaf: front face 0.025 inside the skin
+  glassDY: 0.52,
+  glassDZ: 0.025,      // pushed out to the leaf's outer face
+  stripeDY: -0.24,
+  stripeDZ: 0.024,
+  seamW: 0.022,
+  seamDZ: 0.022,       // dark seal line on the meeting edge of each leaf
+};
+
+function buildTrain() {
+  const buckets = new Map();
+  const addT = (key, geometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+    flat.applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), _one));
+    flat.computeVertexNormals();
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(flat);
+  };
+  const tspan = (key, x0, x1, y0, y1, z0, z1) =>
+    addT(key, new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)),
+         (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+
+  /** One car. `outer` is the end that carries the cab (+1 / -1), 0 for none. */
+  const buildCar = (cx, outer) => {
+    const L = 9.2, hw = 1.35;
+    const xa = cx - L / 2, xb = cx + L / 2;
+    const hole = DOORWAY.halfW;
+    const d1 = cx - DOORWAY.centre, d2 = cx + DOORWAY.centre;
+    const skinIn = hw - DOORWAY.skin;
+    const coreHalf = hw - DOORWAY.skin - DOORWAY.pocket;
+
+    // Body = inner core + thin outer skins. The gap between them is the pocket
+    // the leaves slide into, so an open door never leaves a panel outside.
+    tspan('trainBody', xa, xb, 1.05, 3.32, -coreHalf, coreHalf);
+    tspan('trainSkirt', xa + 0.1, xb - 0.1, 0.72, 1.06, -hw + 0.08, hw - 0.08);
+    tspan('trainRoof', xa - 0.06, xb + 0.06, 3.3, 3.62, -hw + 0.16, hw - 0.16);
+    tspan('trainGear', cx - 1.1, cx + 1.1, 3.62, 3.78, -0.5, 0.5);
+
+    for (const side of [-1, 1]) {
+      // skin panels either side of the two doorways (the leaves carry the band)
+      for (const [px0, px1] of [[xa, d1 - hole], [d1 + hole, d2 - hole], [d2 + hole, xb]]) {
+        tspan('trainBody', px0, px1, 1.05, 3.32, side * skinIn, side * hw);
+        tspan('trainStripe', px0, px1, 1.72, 1.98, side * (hw - 0.02), side * (hw + 0.035));
+      }
+      // cap the pocket overhead and close it at both ends of the car
+      tspan('trainBody', xa, xb, 3.26, 3.32, side * coreHalf, side * skinIn);
+      tspan('trainBody', xa, xa + 0.02, 1.05, 3.32, side * coreHalf, side * skinIn);
+      tspan('trainBody', xb - 0.02, xb, 1.05, 3.32, side * coreHalf, side * skinIn);
+
+      for (const d of [d1, d2]) {
+        // skin above and below the opening, so the hole has a real frame
+        tspan('trainBody', d - hole, d + hole, 1.05, DOORWAY.y0, side * skinIn, side * hw);
+        tspan('trainBody', d - hole, d + hole, DOORWAY.y1, 3.32, side * skinIn, side * hw);
+        // raised door frame, standing just proud of the painted band so a shut
+        // pair reads as a door rather than as two narrow windows
+        const fz0 = side * hw, fz1 = side * (hw + 0.048);
+        tspan('trainGear', d - hole - 0.065, d - hole, DOORWAY.y0 - 0.055, DOORWAY.y1 + 0.055, fz0, fz1);
+        tspan('trainGear', d + hole, d + hole + 0.065, DOORWAY.y0 - 0.055, DOORWAY.y1 + 0.055, fz0, fz1);
+        tspan('trainGear', d - hole - 0.065, d + hole + 0.065, DOORWAY.y1, DOORWAY.y1 + 0.055, fz0, fz1);
+        tspan('trainGear', d - hole, d + hole, DOORWAY.y0 - 0.055, DOORWAY.y0, fz0, fz1);
+        // dark vestibule lining the pocket, seen through the open doorway
+        tspan('trainInterior', d - hole - 0.72, d + hole + 0.72, 1.05, 3.26,
+              side * (coreHalf + 0.004), side * (coreHalf + 0.02));
+        // a door pair on both flanks; only the platform side ever opens
+        DOOR.leaves.push(
+          { x: d - 0.30, dir: -1, side, opens: side < 0, edge: 1 },
+          { x: d + 0.30, dir: 1, side, opens: side < 0, edge: -1 });
+      }
+
+      // three windows between the doorways
+      for (const wx of [cx - 1.62, cx, cx + 1.62]) {
+        tspan('trainGlass', wx - 0.60, wx + 0.60, 2.05, 2.85,
+              side * (hw - 0.03), side * (hw + 0.03));
+      }
+    }
+    for (const bx of [cx - 3.15, cx + 3.15]) {
+      addT('trainGear', new THREE.BoxGeometry(3.0, 0.5, 2.1), bx, 0.92, 0);
+      for (const wz of [-0.72, 0.72]) for (const wx of [bx - 1.05, bx + 1.05]) {
+        addT('trainGear', new THREE.CylinderGeometry(0.44, 0.44, 0.14, 10), wx, 0.88, wz, Math.PI / 2, 0, 0);
+      }
+    }
+
+    if (outer === 0) {                                    // gangway between the cars
+      const inner = cx > 0 ? cx - L / 2 : cx + L / 2;
+      tspan('trainGear', inner - 0.1, inner + 0.1, 1.2, 3.0, -0.95, 0.95);
+      return;
+    }
+    const face = cx + outer * L / 2;
+    const a = Math.min(face, face + outer * 0.07), b = Math.max(face, face + outer * 0.07);
+    tspan('trainGlass', a, b, 2.15, 3.0, -1.05, 1.05);
+    tspan('headlamp', a, b, 1.22, 1.52, 0.64, 1.08);
+    tspan('headlamp', a, b, 1.22, 1.52, -1.08, -0.64);
+    TRAIN_HEADLIGHTS.push(
+      new THREE.Vector3(face + outer * 0.2, 1.37, 0.86),
+      new THREE.Vector3(face + outer * 0.2, 1.37, -0.86),
+    );
+  };
+
+  buildCar(-4.75, -1);
+  buildCar(4.75, 1);
+
+  // pantograph on the trailing car
+  const px = -4.75;
+  for (const dz of [-0.55, 0.55]) {
+    addT('trainGear', new THREE.BoxGeometry(0.1, 0.1, 1.1), px, 3.82, dz);
+    addT('trainGear', new THREE.BoxGeometry(1.5, 0.08, 0.08), px - 0.5, 4.28, dz, 0, 0, 0.55);
+    addT('trainGear', new THREE.BoxGeometry(1.5, 0.08, 0.08), px + 0.5, 4.28, dz, 0, 0, -0.55);
+  }
+  addT('trainGear', new THREE.BoxGeometry(0.18, 0.12, 1.45), px, 4.62, 0);
+
+  buildDoorLeaves();
+
+  for (const [key, geoms] of buckets) {
+    const merged = mergeGeometries(geoms, false);
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, MATERIALS.get(key).material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    TRAIN.add(mesh);
+  }
+  updateDoors(0);
+}
+
+/**
+ * Sixteen door leaves (two per doorway, two doorways, two flanks per car) as
+ * instanced meshes, so the sliding panels cost three draw calls in total.
+ */
+function buildDoorLeaves() {
+  const flat = (geometry) => {
+    const out = geometry.toNonIndexed();
+    out.computeVertexNormals();
+    return out;
+  };
+  const instanced = (geometry, key) => {
+    const mesh = new THREE.InstancedMesh(geometry, MATERIALS.get(key).material, DOOR.leaves.length);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    TRAIN.add(mesh);
+    return mesh;
+  };
+
+  DOOR.meshes = {
+    body:   instanced(flat(new THREE.BoxGeometry(DOOR.leafW, DOOR.leafH, 0.04)), 'trainBody'),
+    glass:  instanced(flat(new THREE.BoxGeometry(0.44, 0.66, 0.01)), 'trainGlass'),
+    stripe: instanced(flat(new THREE.BoxGeometry(DOOR.leafW, 0.26, 0.008)), 'trainStripe'),
+    seam:   instanced(flat(new THREE.BoxGeometry(DOOR.seamW, DOOR.leafH, 0.008)), 'trainGear'),
+  };
+}
+
+/** Door opening amount (0 = shut, 1 = fully open) for a point in the cycle. */
+function doorOpenAt(cycle) {
+  const openTime = 0.85, holdTime = 2.0, closeTime = 0.85;
+  const t = cycle - (PHASE.arrive + 0.45);        // a beat after the wheels stop
+  if (t <= 0) return 0;
+  if (t < openTime) return smooth(t / openTime);
+  if (t < openTime + holdTime) return 1;          // stand open for two seconds
+  if (t < openTime + holdTime + closeTime) return 1 - smooth((t - openTime - holdTime) / closeTime);
+  return 0;
+}
+
+/** Park every leaf in its pocket for the current door state. */
+function updateDoors(cycle) {
+  const open = doorOpenAt(cycle);
+  if (open === DOOR.progress) return;
+  DOOR.progress = open;
+
+  const { body, glass, stripe, seam } = DOOR.meshes;
+  const dummy = DOOR.dummy;
+  const travel = DOOR.slide * open;
+  for (let i = 0; i < DOOR.leaves.length; i++) {
+    const leaf = DOOR.leaves[i];
+    const x = leaf.x + (leaf.opens ? leaf.dir * travel : 0);
+    const z = leaf.side * DOOR.depth;
+    dummy.position.set(x, DOOR.centreY, z);
+    dummy.updateMatrix();
+    body.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(x, DOOR.centreY + DOOR.glassDY, z + leaf.side * DOOR.glassDZ);
+    dummy.updateMatrix();
+    glass.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(x, DOOR.centreY + DOOR.stripeDY, z + leaf.side * DOOR.stripeDZ);
+    dummy.updateMatrix();
+    stripe.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(x + leaf.edge * (DOOR.leafW - DOOR.seamW) / 2, DOOR.centreY,
+                       z + leaf.side * DOOR.seamDZ);
+    dummy.updateMatrix();
+    seam.setMatrixAt(i, dummy.matrix);
+  }
+  body.instanceMatrix.needsUpdate = true;
+  glass.instanceMatrix.needsUpdate = true;
+  stripe.instanceMatrix.needsUpdate = true;
+  seam.instanceMatrix.needsUpdate = true;
+}
+
+/* ============================================================================
+   7. Build everything, merge the static meshes down to a few dozen draws.
+   ========================================================================== */
+
+function buildAll() {
+  defineMaterial('grassTop', 0xffffff, { map: canvasTexture(TEX.grass), cast: false });
+  defineMaterial('stationSign',  0xffffff, { map: canvasTexture(makeStationSignTexture()), side: THREE.DoubleSide });
+  defineMaterial('nameBoard',    0xffffff, { map: canvasTexture(makeNameBoardTexture()) });
+  defineMaterial('tunnelPlate',  0xffffff, { map: canvasTexture(makeTunnelPlateTexture()), side: THREE.DoubleSide });
+  defineMaterial('clock',        0xffffff, { map: canvasTexture(makeClockTexture()), side: THREE.DoubleSide, transparent: true, cast: false });
+  defineMaterial('crossingPlate',0xffffff, { map: canvasTexture(makeCrossingPlateTexture()), side: THREE.DoubleSide });
+  defineMaterial('vendingRed',   0xffffff, { map: canvasTexture(makeVendingTexture('#d94b4b', 'COLD')) });
+  defineMaterial('vendingBlue',  0xffffff, { map: canvasTexture(makeVendingTexture('#2f6fd0', 'HOT')) });
+
+  // painted grass plane on top of the block
+  const grass = new THREE.Mesh(
+    new THREE.PlaneGeometry(BLOCK.x1 - BLOCK.x0, BLOCK.z1 - BLOCK.z0),
+    MATERIALS.get('grassTop').material);
+  grass.rotation.x = -Math.PI / 2;
+  grass.position.set(0, 0.002, 0);
+  grass.receiveShadow = true;
+  scene.add(grass);
+
+  buildBlock();
+  buildTrack();
+  buildTunnels();
+  buildPlatform();
+  buildStation();
+  buildShelter();
+  buildPlatformFurniture();
+  buildRoad();
+  buildVillage();
+  buildVegetablePatch();
+  buildFences();
+  buildWires();
+  buildTrees();
+  buildScatter();
+  buildCrossing();      // adds its rotating rigs straight to the scene
+  buildTrain();
+  scene.add(TRAIN);
+
+  for (const [key, geoms] of BUCKETS) {
+    if (geoms.length === 0) continue;
+    const merged = mergeGeometries(geoms, false);
+    if (!merged) { console.warn('merge failed:', key); continue; }
+    const meta = MATERIALS.get(key);
+    const mesh = new THREE.Mesh(merged, meta.material);
+    mesh.castShadow = meta.cast;
+    mesh.receiveShadow = meta.receive;
+    mesh.name = key;
+    scene.add(mesh);
+  }
+  for (const mesh of UNIQUE.values()) scene.add(mesh);
+}
+
+/* ============================================================================
+   8. Drifting sakura petals (460 instances, one draw call).
+   ========================================================================== */
+
+const PETALS = { mesh: null, items: [], dummy: new THREE.Object3D() };
+
+function buildPetals() {
+  const mat = new THREE.MeshToonMaterial({
+    color: 0xffc2d8,
+    map: canvasTexture(TEX.petal),
+    transparent: true,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+    gradientMap: GRADIENT,
+  });
+  mat.userData.outlineParameters = { visible: false };   // instanced outlines smear
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.2, 0.26), mat, PETAL_COUNT);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  PETALS.mesh = mesh;
+
+  for (let i = 0; i < PETAL_COUNT; i++) {
+    PETALS.items.push({
+      x: rnd(BLOCK.x0, BLOCK.x1), z: rnd(BLOCK.z0, BLOCK.z1), y: rnd(-2.5, 13),
+      fall: rnd(0.35, 1.0), sway: rnd(0.4, 1.5), phase: rnd(0, Math.PI * 2),
+      spin: rnd(0.6, 2.4), tilt: rnd(0, Math.PI * 2), scale: rnd(0.7, 1.35),
+    });
+  }
+  updatePetals(0, 0, 0);
+}
+
+/** Advance every petal. `drift` is 0 when the user prefers reduced motion. */
+function updatePetals(t, dt, drift) {
+  const { mesh, items, dummy } = PETALS;
+  for (let i = 0; i < items.length; i++) {
+    const p = items[i];
+    if (drift > 0) {
+      p.y -= p.fall * dt * drift;
+      p.x += (0.30 + Math.sin(t * 0.7 + p.phase) * 0.5 * p.sway) * dt * drift;
+      p.z += Math.cos(t * 0.45 + p.phase) * 0.26 * p.sway * dt * drift;
+      if (p.y < -2.6) {
+        p.y = rnd(11, 14);
+        p.x = rnd(BLOCK.x0, BLOCK.x1);
+        p.z = rnd(BLOCK.z0, BLOCK.z1);
+      }
+      if (p.x > BLOCK.x1 + 1) p.x = BLOCK.x0 - 1;
+      if (p.z > BLOCK.z1 + 1) p.z = BLOCK.z0 - 1;
+    }
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(
+      Math.sin(t * p.spin + p.tilt) * 0.9,
+      t * p.spin * 0.6 + p.tilt,
+      Math.cos(t * p.spin * 0.8 + p.phase) * 0.8,
+    );
+    dummy.scale.setScalar(p.scale);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+/* ============================================================================
+   9. Additive glow haloes for lamps, crossing lights and headlights.
+   ========================================================================== */
+
+const GLOW = new THREE.Group();
+const GLOWS = { lamps: [], red: [], head: [] };
+
+/** Additive halo sprite, parented to `parent`. */
+function addGlow(parent, x, y, z, color, size) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: canvasTexture(TEX.glow),
+    color: new THREE.Color(color),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }));
+  sprite.position.set(x, y, z);
+  sprite.scale.setScalar(size);
+  sprite.renderOrder = 12;
+  parent.add(sprite);
+  return sprite;
+}
+
+function buildGlows() {
+  GLOW.visible = false;
+  scene.add(GLOW);
+
+  for (const p of LAMP_POINTS) GLOWS.lamps.push(addGlow(GLOW, p.x, p.y, p.z, 0xffdf9e, 3.6));
+  for (const p of STREET_LAMP_POINTS) GLOWS.lamps.push(addGlow(GLOW, p.x, p.y, p.z, 0xffe0a6, 4.2));
+  GLOWS.lamps.push(addGlow(GLOW, 2.0, PLAT.top + 2.1, -7.1, 0xffd9a0, 2.6));
+  for (const p of RED_LAMPS) GLOWS.red.push(addGlow(GLOW, p.x, p.y, p.z, 0xff4433, 2.6));
+  for (const p of TRAIN_HEADLIGHTS) GLOWS.head.push(addGlow(TRAIN, p.x, p.y, p.z, 0xfff3cd, 3.0));
+
+  for (const p of LAMP_POINTS) addNightLight(p.x, p.y + 0.1, p.z, 0xffd9a0, 16, 15);
+  for (const p of STREET_LAMP_POINTS) addNightLight(p.x, p.y, p.z, 0xffdcab, 20, 20);
+  addNightLight(2.0, PLAT.top + 2.0, -7.0, 0xffd39a, 10, 9);
+}
+
+/* ============================================================================
+   10. Animation state.
+   ========================================================================== */
+
+const START_X = -28, STOP_X = -5, END_X = 28;
+const PHASE = { hide: 1.5, arrive: 8.5, dwell: 15.0, depart: 22.0 };
+
+const STATE = {
+  night: 0,
+  nightTarget: 0,
+  cycle: 0,
+  reduceMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+};
+
+/** Train position along the line for a given point in the 32 s cycle. */
+function trainXAt(cycle) {
+  if (cycle < PHASE.hide) return START_X;
+  if (cycle < PHASE.arrive) return lerp(START_X, STOP_X, smooth((cycle - PHASE.hide) / (PHASE.arrive - PHASE.hide)));
+  if (cycle < PHASE.dwell) return STOP_X;
+  if (cycle < PHASE.depart) return lerp(STOP_X, END_X, smooth((cycle - PHASE.dwell) / (PHASE.depart - PHASE.dwell)));
+  return END_X;
+}
+
+/** Drive the train, the barriers and the flashing lamps. */
+function updateTrain(dt) {
+  STATE.cycle = (STATE.cycle + dt) % CYCLE;
+  const cycle = STATE.cycle;
+  TRAIN.position.x = trainXAt(cycle);
+  updateDoors(cycle);
+
+  const active = cycle > PHASE.hide - 0.5 && cycle < PHASE.depart + 0.8;
+  if (active !== CROSSING.active) {
+    CROSSING.active = active;
+    CROSSING.target = active ? 0 : 1.32;          // 0 = arm down across the road
+  }
+  CROSSING.angle += (CROSSING.target - CROSSING.angle) * Math.min(1, dt * 1.5);
+  for (const a of CROSSING.arms) a.pivot.rotation.z = CROSSING.angle * a.dir;
+
+  CROSSING.blink += dt;
+  const lit = active && Math.floor(CROSSING.blink * 1.7) % 2 === 0;
+  MATERIALS.get('redLampA').material.emissiveIntensity = active ? (lit ? 2.4 : 0.10) : 0.10;
+  MATERIALS.get('redLampB').material.emissiveIntensity = active ? (lit ? 0.10 : 2.4) : 0.10;
+  for (let i = 0; i < GLOWS.red.length; i++) {
+    const on = (i % 2 === 0) === lit;
+    GLOWS.red[i].material.opacity = (active && on ? 0.95 : 0) * STATE.night;
+  }
+
+  const headVisible = STATE.night > 0.02 && Math.abs(TRAIN.position.x) < 19;
+  for (const s of GLOWS.head) {
+    s.visible = headVisible;
+    s.material.opacity = headVisible ? 0.9 * STATE.night : 0;
+  }
+}
+
+/** Crossfade lighting and sky between day and night. */
+function updateMode(dt) {
+  if (Math.abs(STATE.night - STATE.nightTarget) <= 0.001) return;
+  STATE.night += (STATE.nightTarget - STATE.night) * Math.min(1, dt * 2.2);
+  if (Math.abs(STATE.night - STATE.nightTarget) < 0.01) STATE.night = STATE.nightTarget;
+  const n = STATE.night;
+
+  paintSky(TEX.sky, n);
+  skyTexture.needsUpdate = true;
+
+  sun.intensity = lerp(2.5, 0.42, n);
+  sun.color.setHSL(lerp(0.11, 0.63, n), lerp(0.55, 0.45, n), lerp(0.94, 0.72, n));
+  hemi.intensity = lerp(0.95, 0.22, n);
+  hemi.color.setHex(n > 0.5 ? 0x4a5c8f : 0xdff0ff);
+  hemi.groundColor.setHex(n > 0.5 ? 0x1b2130 : 0x6f8f56);
+  ambient.intensity = lerp(0.28, 0.16, n);
+
+  MATERIALS.get('window').material.emissiveIntensity = n * 1.25;
+  MATERIALS.get('trainGlass').material.emissiveIntensity = n * 0.85;
+  MATERIALS.get('trainInterior').material.emissiveIntensity = n * 0.55;
+  MATERIALS.get('lampGlass').material.emissiveIntensity = n * 2.0;
+  MATERIALS.get('headlamp').material.emissiveIntensity = n * 1.4;
+
+  for (const { light, intensity } of NIGHT_LIGHTS) {
+    light.visible = n > 0.02;
+    light.intensity = intensity * n;
+  }
+  GLOW.visible = n > 0.02;
+  for (const s of GLOWS.lamps) s.material.opacity = 0.85 * n;
+}
+
+/* ============================================================================
+   11. UI + responsive framing.
+   ========================================================================== */
+
+const ui = {
+  day: document.getElementById('btn-day'),
+  dayLabel: document.getElementById('day-label'),
+  dayGlyph: document.querySelector('#btn-day .gl'),
+  orbit: document.getElementById('btn-orbit'),
+  train: document.getElementById('btn-train'),
+  loading: document.getElementById('loading'),
+};
+
+/** How "portrait" the viewport is: 0 = wide desktop, 1 = tall phone. */
+const portraitAmount = () => clamp((1.15 - camera.aspect) / 0.85, 0, 1);
+
+/** Orbit distance that keeps the diorama in frame at the current aspect. */
+function fitDistance() {
+  const vFov = (camera.fov * Math.PI) / 180;
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+  const R = 26 - 3 * portraitAmount();          // tall screens may crop the far ends a little
+  return clamp(Math.max(R / Math.sin(vFov / 2), R / Math.sin(hFov / 2)) * 0.90, 38, 140);
+}
+
+let lastAspect = -1;
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  const dist = fitDistance();
+  controls.minDistance = Math.min(15, dist * 0.32);   // close enough to read the signs
+  controls.maxDistance = dist * 2.1;
+  // Reframe only when the aspect really changed, so mobile browser chrome
+  // sliding away never fights the user's own orbit.
+  if (Math.abs(camera.aspect - lastAspect) <= 0.04) return;
+  lastAspect = camera.aspect;
+  const spherical = new THREE.Spherical().setFromVector3(
+    camera.position.clone().sub(controls.target).normalize());
+  // tall screens read better from a higher, more map-like angle
+  spherical.phi = clamp(lerp(spherical.phi, 0.78, portraitAmount()), controls.minPolarAngle, controls.maxPolarAngle);
+  spherical.radius = dist;
+  camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(spherical));
+}
+
+function wireUI() {
+  ui.orbit.setAttribute('aria-pressed', String(controls.autoRotate));
+  ui.orbit.addEventListener('click', () => {
+    controls.autoRotate = !controls.autoRotate;
+    ui.orbit.setAttribute('aria-pressed', String(controls.autoRotate));
+  });
+
+  ui.day.addEventListener('click', () => {
+    const night = STATE.nightTarget < 0.5;
+    STATE.nightTarget = night ? 1 : 0;
+    document.body.classList.toggle('night', night);
+    ui.day.setAttribute('aria-pressed', String(night));
+    ui.dayLabel.textContent = night ? 'Night' : 'Day';
+    ui.dayGlyph.textContent = night ? '☾' : '☀';
+  });
+
+  ui.train.addEventListener('click', () => {
+    STATE.cycle = 0;                       // call the next train out of the tunnel
+    ui.train.classList.remove('pulse');
+    void ui.train.offsetWidth;
+    ui.train.classList.add('pulse');
+  });
+
+  canvasEl.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || STATE.reduceMotion) return;
+    controls.autoRotate = false;
+    ui.orbit.setAttribute('aria-pressed', 'false');
+  }, { passive: true });
+}
+
+/* ============================================================================
+   12. Go.
+   ========================================================================== */
+
+buildAll();
+buildPetals();
+buildGlows();
+wireUI();
+
+if (STATE.reduceMotion) {
+  controls.autoRotate = false;
+  ui.orbit.setAttribute('aria-pressed', 'false');
+}
+
+camera.position.set(46, 30, 52);
+resize();
+
+window.addEventListener('resize', resize);
+window.__harukazeReady = true;
+setTimeout(() => ui.loading.classList.add('hide'), 220);
+
+const clock = new THREE.Clock();
+let elapsed = 0;
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+  updateTrain(dt);
+  updateMode(dt);
+  updatePetals(STATE.reduceMotion ? 0 : elapsed, dt, STATE.reduceMotion ? 0 : 1);
+  controls.update();
+  effect.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
